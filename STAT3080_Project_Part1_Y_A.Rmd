@@ -1,0 +1,312 @@
+---
+title: "STAT 3080 Project — Part One"
+author: "Anmen Hao, Yanzhu Lu"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    latex_engine: xelatex
+fontsize: 9 pt
+geometry: left=0.5in, right=0.5in, top=0.5in, bottom=0.5in
+
+header-includes:
+  - \usepackage{newunicodechar}
+  - \newunicodechar{−}{-}
+---
+
+```{r setup, include=FALSE}
+setwd("D:\\STAT3080\\project")
+getwd()
+data <- read.csv("D:/STAT3080/project/Cleaned Dataset.csv")
+str(data)
+head(data)
+library(dplyr)
+library(knitr)
+library(tibble)
+library(kableExtra)
+library(ggplot2)
+library(stringr)
+library(tidyr)
+summary_stats <- data %>%
+  summarise(
+    mean_CR = mean(CR, na.rm = TRUE),
+    median_CR = median(CR, na.rm = TRUE),
+    sd_CR = sd(CR, na.rm = TRUE),
+    IQR_CR = IQR(CR, na.rm = TRUE),
+    min_CR = min(CR, na.rm = TRUE),
+    max_CR = max(CR, na.rm = TRUE),
+    mean_UR = mean(UR, na.rm = TRUE),
+    mean_BD = mean(BD, na.rm = TRUE),
+    mean_MR = mean(PR, na.rm = TRUE)  
+  )
+knitr::opts_chunk$set(
+  fig.width = 4,  
+  fig.height = 3, 
+  fig.align = "center"
+)
+```
+
+# Introduction
+
+Public safety and how we spend limited public dollars are central concerns for local government. This report looks at how county crime rates (reported crimes per 100,000 residents, **CR**) line up with a few big structural factors across Virginia in 2023. In Part 1 we behave ourselves statistically: the analysis is **strictly descriptive**—no models, no p-values, and no “just one quick regression, I promise.”The goal is to spot patterns that might suggest different approaches to jobs, demographics, and education, and to help prioritize policing and community programs. Part 2 will do the heavy inferential lifting; 
+
+**Questions of Interest**
+
+1.  **Unemployment and crime. In 2023, did counties with unemployment rates above the state median have a higher median crime rate than counties with unemployment rates at or below the median?**
+
+2.  **Minority share and average crime. In 2023, what was the difference in the mean crime rate between counties in the highest quartile (Q4) and lowest quartile (Q1) of minority population share?**
+
+3.  **Education and variability in crime. In 2023, did counties with a bachelor’s degree or higher attainment rate at or above the state median have a smaller IQR (interquartile range) for crime rates than counties with a lower attainment rate?**
+
+# Data Summary
+
+#### Data collection (VA counties, 2023)
+
+**Crime totals**: FBI Crime Data Explorer (UCR/NIBRS); 2023 incidents aggregated to county. Population: U.S. Census County Population Estimates (Vintage 2024, 2023 column). **Unemployment rate (UR)**: BLS LAUS 2023 annual averages, county level. **Education & race:** ACS-based indicators via NIH HDPulse; Minority % = 100 − White %. Files were downloaded (CSV/XLS), merged by county/FIPS, and used for descriptive analysis only. **FBI CDE**: official national repository for reported crime. Census Estimates: official intercensal county populations. **BLS LAUS:** model-based official county unemployment measures. **ACS/HDPulse:** large federal survey; HDPulse compiles documented ACS indicators.
+
+#### Population vs. sample
+
+Crime, population, UR: designed to represent whole counties (administrative/model-based). Education, race (ACS): survey estimates with sampling error/MoE but population-representative designs.
+
+#### Post-collection processing
+
+Restricted to 2023 Virginia counties; harmonized geography. Computed CR = 100,000 × (Total offenses / Population); verified provided rates. Standardized units to percent (UR, BD, White %); derived MR. Standardized names: county,population, to, cr, ur, mr, bd. Dropped records with missing denominators/keys; no modeling/inference in Part 1.
+
+#### Limitations (and mitigations)
+
+Reporting coverage (crime): non-reporting/changes may bias levels → emphasize medians/IQRs. Small-county volatility: low denominators inflate rates → report IQRs, show distributions. Definition differences: federal standards may not match local practice → document assumptions, keep analysis descriptive.
+
+#### Suitability for the research questions
+
+RQ1 (CR by UR split): LAUS + CR enable above vs. at/below-median UR comparisons of medians. RQ2 (CR, Q4 vs. Q1 MR): ACS/HDPulse supports MR quartiles; direct mean difference check. RQ3 (CR IQR by BD split): ACS education supports median split on BD; compare IQRs for variability.
+
+Bottom line: Federally curated, county-level 2023 data provide the right scale, timeframe, and constructs to answer the three questions descriptively in Part 1; inference is deferred to Part 2.
+
+# Data Dictionary
+
+```{r data-dict-vertical, echo=FALSE, message=FALSE}
+dict3 <- tribble(
+  ~Variable,                         ~Abbrev, ~Description,
+  "County",                          "County","Identifier: Virginia county or independent city; \nused to merge records.",
+  "Crime Rate (per 100,000)",        "CR",    "Outcome for all RQs; 100,000 × (Total offenses)/Population. \nFBI CDE (2023).",
+  "Unemployment Rate (%)",           "UR",    "Civilian labor force unemployed, 2023 annual avg. \nBLS LAUS. (RQ1 explanatory).",
+  "Minority Share (%)",              "MR",    "Percent non-White, ACS/NIH HDPulse (2023). \n(RQ2 explanatory).",
+  "Bachelor’s Degree Attainment (%)","BD",    "Adults 25+ with bachelor’s or higher, ACS 2023. \n(RQ3 explanatory).",
+  "Population (persons)",            "CP",    "2023 resident population; used to compute \nper-capita rates (Census)."
+)
+dict_long <- dict3 %>%
+  mutate(Description = str_wrap(Description, width = 80)) %>%
+  tidyr::pivot_longer(cols = c(Abbrev, Description),
+                      names_to = "Field", values_to = "Value") %>%
+  arrange(Variable, match(Field, c("Abbrev","Description"))) %>%
+  select(Variable, Field, Value)
+kbl(dict_long, booktabs = TRUE, longtable = TRUE,
+    caption = "Data Dictionary (vertical layout: Abbrev and Description per Variable)") %>%
+  kable_styling(latex_options = c("hold_position","repeat_header"), full_width = FALSE) %>%
+  collapse_rows(columns = 1, latex_hline = "major")
+```
+
+# Data Exploration
+
+### Numerical #1 — Overall snapshot (CR, UR, MR, BD)
+
+```{r groups}
+kable(summary_stats, digits = 3, caption = "Table 1. Summary Statistics for Key Variables")
+```
+
+### Numerical #2 **Crime Rates by Unemployment Level**
+
+```{r num1}
+rq1_bygrp <- data %>%
+  group_by(QUR) %>%
+  summarise(
+    n         = n(),
+    CR_mean   = mean(CR, na.rm = TRUE),
+    CR_median = median(CR, na.rm = TRUE),
+    CR_IQR    = IQR(CR, na.rm = TRUE)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    Group = ifelse(QUR == 1, "High unemployment", "Low unemployment")
+  ) %>%
+  select(Group, n, CR_mean, CR_median, CR_IQR) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2)))
+mean_high <- rq1_bygrp$CR_mean[rq1_bygrp$Group == "High unemployment"]
+mean_low  <- rq1_bygrp$CR_mean[rq1_bygrp$Group == "Low unemployment"]
+rq1_diff <- data.frame(`Mean difference (High - Low)` = round(mean_high - mean_low, 2))
+kable(rq1_bygrp, caption = "Table 2. RQ1: Crime Rate by Unemployment Group")
+kable(rq1_diff,  caption = "Table 2a. RQ1: Difference in Mean CR (High - Low)")
+```
+
+### Graphical #1 — Histogram of Crime Rate (CR)
+
+```{r fig1}
+ggplot(data, aes(x = CR)) +
+  geom_histogram(binwidth = 50, fill = "skyblue", color = "white") +
+  labs(title = "Distribution of Crime Rates Across Counties",
+       x = "Crime Rate (per 100,000 residents)", y = "Number of Counties")
+```
+
+### Numerical #3 — **Minority Share (Q4 vs. Q1), numeric summary**
+
+```{r num2}
+subset_q1q4 <- data %>% filter(QMF == 1 | QWP == 1)  # QWP: Q1 (lowest); QMF: Q4 (highest)
+rq2_bygrp <- subset_q1q4 %>%
+  mutate(Group = ifelse(QMF == 1, "Q4 (Highest minority share)", "Q1 (Lowest minority share)")) %>%
+  group_by(Group) %>%
+  summarise(
+    n         = n(),
+    CR_mean   = mean(CR, na.rm = TRUE),
+    CR_median = median(CR, na.rm = TRUE),
+    CR_IQR    = IQR(CR, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+mean_q4 <- rq2_bygrp$CR_mean[rq2_bygrp$Group == "Q4 (Highest minority share)"]
+mean_q1 <- rq2_bygrp$CR_mean[rq2_bygrp$Group == "Q1 (Lowest minority share)"]
+rq2_diff <- data.frame(`Mean difference (Q4 - Q1)` = round(mean_q4 - mean_q1, 2))
+kable(rq2_bygrp, caption = "Table 3. RQ2: Crime Rate by Minority Share Quartile (Q1 vs Q4)")
+kable(rq2_diff,  caption = "Table 3a. RQ2: Difference in Mean CR (Q4 - Q1)")
+```
+
+### Graphical #2 — **RQ1:** scatter plot CR \~ unemployment group
+
+```{r fig2}
+ggplot(data, aes(x = UR, y = CR)) +
+  geom_point(color = "darkred") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  labs(title = "Crime Rate vs. Unemployment Rate",
+       x = "Unemployment Rate (%)", y = "Crime Rate (per 100,000 residents)")
+```
+
+### Numerical #4 — Education (High vs. Low), numeric summary
+
+```{r num3}
+rq3_bygrp <- data %>%
+  group_by(QBD) %>%
+  summarise(
+    n         = n(),
+    CR_IQR    = IQR(CR, na.rm = TRUE),
+    CR_median = median(CR, na.rm = TRUE),
+    CR_mean   = mean(CR, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(Group = ifelse(QBD == 1, "High education", "Low education")) %>%
+  select(Group, n, CR_IQR, CR_median, CR_mean) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+iqr_high <- rq3_bygrp$CR_IQR[rq3_bygrp$Group == "High education"]
+iqr_low  <- rq3_bygrp$CR_IQR[rq3_bygrp$Group == "Low education"]
+rq3_diff <- data.frame(`IQR difference (High - Low)` = round(iqr_high - iqr_low, 2))
+kable(rq3_bygrp, caption = "Table 4. RQ3: Crime Rate Distribution by Education Group (IQR shown)")
+kable(rq3_diff,  caption = "Table 4a. RQ3: IQR Difference in CR (High - Low)")
+```
+
+### Graphical #3 —**RQ2: Scatter, CR vs. minority share (MR)**
+
+```{r fig3}
+if (!"MR" %in% names(data) && "PR" %in% names(data)) {
+  data <- data %>% rename(MR = PR)
+}
+if ("QPR" %in% names(data) && !"QMR" %in% names(data)) {
+  data <- data %>% rename(QMR = QPR)
+}
+if (max(data$MR, na.rm = TRUE) <= 1) {
+  data <- data %>% mutate(MR = 100 * MR)
+}
+ggplot(data, aes(x = MR, y = CR)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(title = "Crime Rate vs. Minority Share",
+       x = "Minority Share (%)",        # or "Minority Share (proportion)" if MR is 0–1
+       y = "Crime Rate (per 100,000)")
+```
+
+### Graphical #4 — **RQ3:** Boxplot CR \~ bachelor’s attainment group
+
+```{r fig4}
+ggplot(data, aes(x = BD, y = CR)) +
+  geom_point(color = "forestgreen") +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  labs(title = "Crime Rate vs. Bachelor’s Degree Attainment",
+       x = "Bachelor’s Degree Attainment (%)", y = "Crime Rate (per 100,000 residents)")
+```
+
+# Conclusions
+
+Overall pattern. County crime rates are right-skewed: most counties fall well below 200 per 100,000, with a few high-crime outliers that inflate the mean. This means medians and IQRs are more representative than the mean for “typical” counties.
+
+Unemployment (RQ1). The difference by unemployment level is small (High − Low ≈ −8.8). Medians and IQRs are similar, indicating substantial overlap. Any negative slope in the scatter appears weak and could reflect confounding (e.g., rural counties with higher UR but lower CR and lower density).
+
+Minority share (RQ2). Comparing extremes, higher-minority counties (Q4) show a slightly lower average CR than lowest-minority counties (Q1) (mean diff ≈ −14). Dispersion is comparable and overlap is large, so any relationship is small and uncertain in this snapshot.
+
+Education (RQ3). Counties with higher bachelor’s attainment have much lower typical CR and a narrower spread (smaller IQR). Among the variables examined, education shows the clearest descriptive association with crime levels.
+
+Takeaway. For 2023 Virginia counties, education is the strongest descriptive correlate of lower and more concentrated crime rates; unemployment and minority share show weak or counter-intuitive differences with large overlap across groups. Because results are purely descriptive, they should be interpreted cautiously: outliers, reporting practices, urban–rural mix, and omitted factors (e.g., density, age structure, policing resources) may drive these patterns.
+
+\\newpage
+
+# Data Appendix
+
+```{r appendix}
+if (!"MR" %in% names(data) && "PR" %in% names(data)) data <- rename(data, MR = PR)
+if (!"QMR" %in% names(data) && "QPR" %in% names(data)) data <- rename(data, QMR = QPR)
+used_vars <- c("County", "CR", "UR", "BD", "MR", "QUR", "QBD", "QMF")  # edit as needed
+appendix_tbl <- data %>%
+  select(all_of(intersect(used_vars, names(data)))) %>%
+  slice_head(n = 10)
+
+kbl(appendix_tbl, booktabs = TRUE, longtable = TRUE,
+    caption = "Data Appendix: first 10 rows") %>%
+  kable_styling(latex_options = c("hold_position","scale_down"), full_width = FALSE)
+```
+
+\\newpage
+
+# References
+
+**FBI Crime Data Explorer (CDE).** Uniform Crime Reporting (UCR) / National Incident-Based Reporting System (NIBRS) county offense totals, 2023. Federal Bureau of Investigation.\
+[https://cde.ucr.cjis.gov/](https://cde.ucr.cjis.gov).
+
+**U.S. Census Bureau.** County Population Estimates, 2023 (Vintage series). U.S. Department of Commerce, Population Division.\
+[<https://www.census.gov/data/tables/time-series/demo/popest/2020s-counties-total.html>](<https://www.census.gov/data/tables/time-series/demo/popest/2020s-counties-total.html>
+
+**Bureau of Labor Statistics (BLS).** Local Area Unemployment Statistics (LAUS), 2023 annual averages, county level. U.S. Department of Labor.\
+[https://www.bls.gov/lau/](https://www.bls.gov/lau).
+
+**U.S. Census Bureau (ACS via NIH HDPulse).** American Community Survey (ACS) educational attainment and race indicators, 2023. National Institutes of Health HDPulse Data Portal.\
+[https://hdpulse.nimhd.nih.gov/](https://hdpulse.nimhd.nih.gov).
+
+### Data & Code Availability
+
+All code used to generate this report is available at our team repository: <https://github.com/YanzhuLu/stat3080-project-part1>\
+
+### AI Assistance & Responsibility Statement
+
+We used Generative AI for limited support on this project.
+
+**Tool/model:** ChatGPT (GPT-5 Thinking).
+
+**Dates used:** 11, November 2025.
+
+-   **Types of assistance:**
+
+    -   Editing and tightening prose (Data Summary, section headings, and descriptive conclusions).
+    -   Suggesting R code patterns for `dplyr`, `ggplot2`, and `kableExtra` (e.g., factor splits, boxplots, histograms, and table formatting).
+    -   Troubleshooting code and formatting issues, including:
+        -   Resolving inconsistent variable naming (**PR vs. MR**, QPR → QMR, etc.).
+        -   Fixing knit-to-PDF problems (LaTeX/TinyTeX, Unicode minus signs, long tables).
+        -   Adjusting figure and table size so that graphics fit within page margins.
+    -   Drafting an initial **AI Assistance & Responsibility Statement** and suggestions for GitHub/replication documentation.
+
+    **What we (the authors) did:** We reviewed and edited all AI-assisted text, verified that the R code runs without error, and checked all numerical results (means, medians, IQRs, group comparisons) directly from our dataset.
+
+    **Responsibility:** We accept full responsibility for the accuracy, interpretation, and integrity of the report and repository contents.
+
+    -   Ensured **unit consistency** (percent vs proportion) by either multiplying once (`MR <- 100*MR`) or relabeling axes.
+
+    -   Updated affected plots/tables/captions and aligned the **RQ2** narrative with the numeric result (Q4 − Q1 = −14.05).
+
+    **Representative prompts (summarized):** “show me all the mismatches in PR and MR,” “what is PR,” “geom_point error MR not found,” “which part to modify for RQ2 narrative.”
+
+    **Verification steps:** We reran all chunks, checked column names with `names(data)`, compared summary stats pre/post rename, and visually verified updated plots and captions.
+
+    **Responsibility:** We, the authors, reviewed and edited all outputs and accept full responsibility for the accuracy and integrity of the content.
