@@ -88,9 +88,9 @@ dict3 <- tribble(
   ~Variable,                         ~Abbrev, ~Description,
   "County",                          "County","Identifier: Virginia county or independent city; \nused to merge records.",
   "Crime Rate (per 100,000)",        "CR",    "Outcome for all RQs; 100,000 × (Total offenses)/Population. \nFBI CDE (2023).",
-  "Unemployment Rate (%)",           "UR",    "Civilian labor force unemployed, 2023 annual avg. \nBLS LAUS. (RQ1 explanatory).",
-  "Minority Share (%)",              "MR",    "Percent non-White, ACS/NIH HDPulse (2023). \n(RQ2 explanatory).",
-  "Bachelor’s Degree Attainment (%)","BD",    "Adults 25+ with bachelor’s or higher, ACS 2023. \n(RQ3 explanatory).",
+  "Unemployment Rate (%)",           "UR",    "Civil laborforce unemployed, 2023avg.BLS LAUS.RQ1 explanatory.",
+  "Minority Share (%)",              "MR",    "Percent non-White, ACS/NIH HDPulse (2023).RQ2 explanatory.",
+  "Bachelor’s Degree Attainment (%)","BD",    "Adults25+ with bachelor or higher, ACS2023.RQ3 explanatory.",
   "Population (persons)",            "CP",    "2023 resident population; used to compute \nper-capita rates (Census)."
 )
 dict_long <- dict3 %>%
@@ -242,7 +242,7 @@ Education (RQ3). Counties with higher bachelor’s attainment have much lower ty
 
 Takeaway. For 2023 Virginia counties, education is the strongest descriptive correlate of lower and more concentrated crime rates; unemployment and minority share show weak or counter-intuitive differences with large overlap across groups. Because results are purely descriptive, they should be interpreted cautiously: outliers, reporting practices, urban–rural mix, and omitted factors (e.g., density, age structure, policing resources) may drive these patterns.
 
-\\newpage
+\newpage
 
 # Data Appendix
 
@@ -259,7 +259,7 @@ kbl(appendix_tbl, booktabs = TRUE, longtable = TRUE,
   kable_styling(latex_options = c("hold_position","scale_down"), full_width = FALSE)
 ```
 
-\\newpage
+\newpage
 
 # References
 
